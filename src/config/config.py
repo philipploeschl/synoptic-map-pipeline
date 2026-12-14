@@ -189,6 +189,20 @@ class Config:
         "minOutPts"   : 4.0,  # minimum number of points that must exist before outliers can be  discarded when calulating summary statistics
         
         ###########################################################
+        ################# Calibration (per instrument) ############
+        ###########################################################
+
+        # NEW PARAMETER
+        # Each frame is calibrated when it is read into the synoptic map stage (before its
+        # columns are added to the map). "function" is a name registered in src/calibration/,
+        # "args" are passed to it as keyword arguments. Keep the default args empty: the config
+        # is deep-merged, so default args would leak into a different function's args.
+        "calibration": {
+            "phi": {"function": "none", "args": {}},
+            "hmi": {"function": "none", "args": {}},
+        },
+
+        ###########################################################
         ####################### Pole Filling ######################
         ###########################################################
 

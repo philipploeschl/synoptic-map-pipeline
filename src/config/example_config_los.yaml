@@ -202,6 +202,27 @@ maxNoiseAdj : 3.0  # maximum adjustment due to increases with latitude of the no
 minOutPts   : 4.0  # minimum number of points that must exist before outliers can be  discarded when calulating summary statistics
 
 ###########################################################
+################# Calibration (per instrument) ############
+###########################################################
+
+# NEW PARAMETER
+# Each frame is calibrated when it is read into the synoptic map stage, before its columns are
+# added to the map. "function" is a name registered in src/calibration/, "args" are passed to it
+# as keyword arguments.
+#
+# available functions:
+#   none          identity (default)
+#   dsun_linear   B_cal = B * (a + b*d), d = DSUN_OBS in AU. Defaults a=1.0, b=0.0 (factor 1).
+#                 args: a, b, valid_range_au (optional [min, max] in AU, raises outside)
+calibration:
+  phi:
+    function: dsun_linear
+    args: {}     # a: 1.0, b: 0.0, valid_range_au: [0.28, 1.0]
+  hmi:
+    function: none
+    args: {}
+
+###########################################################
 ####################### Pole Filling ######################
 ###########################################################
 

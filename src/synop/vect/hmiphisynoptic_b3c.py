@@ -18,6 +18,7 @@ import os, sys
 from datetime import date
 
 from utils.plots import plot_synoptic_sources
+from calibration import CalibrationSet
 from utils.utils import create_src_fits_table
 
 
@@ -50,7 +51,8 @@ def get_drms_parameters_hmi(inRecs, input_ds):
  
     #nRecs = len(inRecs.split(','))
     #show_info = 'show_info %s["%s"] key="CALVER64,T_REC,QUALITY,FDRADIAL,CARSTRCH,DIFROT_A,DIFROT_B,DIFROT_C,CRVAL1,CRLN_OBS,CAR_ROT,MAPLGMAX,MAPLGMIN,MAPMMAX,I_DREC" -iPA'
-    show_info = 'show_info %s["%s"] key="CALVER64,T_REC,QUALITY,FDRADIAL,CARSTRCH,DIFROT_A,DIFROT_B,DIFROT_C,CRVAL1,CRLN_OBS,CAR_ROT,MAPLGMAX,MAPLGMIN,MAPMMAX,I_DREC,INSTRUME" -iPA' 
+    #show_info = 'show_info %s["%s"] key="CALVER64,T_REC,QUALITY,FDRADIAL,CARSTRCH,DIFROT_A,DIFROT_B,DIFROT_C,CRVAL1,CRLN_OBS,CAR_ROT,MAPLGMAX,MAPLGMIN,MAPMMAX,I_DREC,INSTRUME" -iPA' 
+    show_info = 'show_info %s["%s"] key="CALVER64,T_REC,QUALITY,FDRADIAL,CARSTRCH,DIFROT_A,DIFROT_B,DIFROT_C,CRVAL1,CRLN_OBS,CAR_ROT,MAPLGMAX,MAPLGMIN,MAPMMAX,I_DREC,INSTRUME,DSUN_OBS,DSUN_REF" -iPA' 
     
     #-P for path and -A for segment
     
@@ -90,7 +92,8 @@ def get_drms_parameters_phi(inRecs, input_ds, input_ds_origin):
     
     #nRecs = len(inRecs.split(','))
     #show_info = 'show_info %s["%s"] key="CALVER64,T_REC,QUALITY,FDRADIAL,CARSTRCH,DIFROT_A,DIFROT_B,DIFROT_C,CRVAL1,CRLN_OBS,CAR_ROT,MAPLGMAX,MAPLGMIN,MAPMMAX,I_DREC" -iPA'
-    show_info_remap = 'show_info %s["%s"] key="CALVER64,T_REC,QUALITY,FDRADIAL,CARSTRCH,DIFROT_A,DIFROT_B,DIFROT_C,CRVAL1,CRLN_OBS,CAR_ROT,MAPLGMAX,MAPLGMIN,MAPMMAX,I_DREC,INSTRUME" -iPA' 
+    #show_info_remap = 'show_info %s["%s"] key="CALVER64,T_REC,QUALITY,FDRADIAL,CARSTRCH,DIFROT_A,DIFROT_B,DIFROT_C,CRVAL1,CRLN_OBS,CAR_ROT,MAPLGMAX,MAPLGMIN,MAPMMAX,I_DREC,INSTRUME" -iPA' 
+    show_info_remap = 'show_info %s["%s"] key="CALVER64,T_REC,QUALITY,FDRADIAL,CARSTRCH,DIFROT_A,DIFROT_B,DIFROT_C,CRVAL1,CRLN_OBS,CAR_ROT,MAPLGMAX,MAPLGMIN,MAPMMAX,I_DREC,INSTRUME,DSUN_OBS,DSUN_REF" -iPA' 
     show_info_base  = 'show_info %s["%s"] key="FILENAME" -iPA' 
 
     #-P for path and -A for segment
@@ -709,6 +712,13 @@ def magStats(val, npts, sum_, outThreshold):
 # Synoptic map main function
 def synoptic_map(config):#, hw_overwrite=None):
     
+    # build the per-instrument calibrations first: a bad function name or argument fails here,
+    # before the DRMS queries and the frame processing
+    calibrations = CalibrationSet(config["calibration"])
+    config["cal_phi"] = calibrations.describe("PHI")
+    config["cal_hmi"] = calibrations.describe("HMI")
+    print("Calibration PHI: %s | HMI: %s" %(config["cal_phi"], config["cal_hmi"]))
+
     inRecs_hmi = config["timestring_hmi"]+config["interval_hmi"]
     inRecs_phi = config["timestring_phi"]+config["interval_phi"]
 
@@ -1012,6 +1022,14 @@ def synoptic_map(config):#, hw_overwrite=None):
             inArrayBr = fits.open(drms_getkey[inRec]["Br"])
             inArrayBt = fits.open(drms_getkey[inRec]["Bt"])
             inArrayBp = fits.open(drms_getkey[inRec]["Bp"])
+
+            # calibrate the frames before any of their columns are used. The calibration is a scalar
+            # gain per frame, the same function and factor is applied to all three components
+            calibration = calibrations.for_instrument(drms_getkey[inRec]["INSTRUME"])
+            frameBr, cal_info = calibration(inArrayBr[0].data, drms_getkey[inRec])
+            frameBt, _        = calibration(inArrayBt[0].data, drms_getkey[inRec])
+            frameBp, _        = calibration(inArrayBp[0].data, drms_getkey[inRec])
+            imrec[idx].setdefault("cal", cal_info)
             
             
             # synoptic columns/segments are processed from RIGHT to LEFT
@@ -1051,9 +1069,12 @@ def synoptic_map(config):#, hw_overwrite=None):
                 mMagCol = init_MagCol(length)  # MagCol_t mMagCol;
 
                 mMagCol["dist"]     = ((col - mapmidcol) * synstep + imrec[idx]["mapct"]) - imrec[idx]["mapCM"]
-                mMagCol["datacolBr"]  = inArrayBr[0].data[:, col].copy() # (float *)malloc(sizeof(float) * length[1])
-                mMagCol["datacolBt"]  = inArrayBt[0].data[:, col].copy() # (float *)malloc(sizeof(float) * length[1])
-                mMagCol["datacolBp"]  = inArrayBp[0].data[:, col].copy() # (float *)malloc(sizeof(float) * length[1])
+                #mMagCol["datacolBr"]  = inArrayBr[0].data[:, col].copy() # (float *)malloc(sizeof(float) * length[1])
+                #mMagCol["datacolBt"]  = inArrayBt[0].data[:, col].copy() # (float *)malloc(sizeof(float) * length[1])
+                #mMagCol["datacolBp"]  = inArrayBp[0].data[:, col].copy() # (float *)malloc(sizeof(float) * length[1])
+                mMagCol["datacolBr"]  = frameBr[:, col].copy() # calibrated frame
+                mMagCol["datacolBt"]  = frameBt[:, col].copy() # calibrated frame
+                mMagCol["datacolBp"]  = frameBp[:, col].copy() # calibrated frame
                 mMagCol["equivPts"] = equivPts
                 mMagCol["ds"]       = imrec[idx]["ds"]
                 mMagCol["col"]      = col
@@ -1543,6 +1564,8 @@ def create_header(outRec, config, stats, imrec, small=False):
     outRec["EQPOINTS"] = config["nEquivPtsReq"]
     outRec["NSIGMA"]   = config["nsig"]
     outRec["CALVER64"] = config["calVer"]
+    outRec["CAL_PHI"]  = (config["cal_phi"], "PHI calibration function and arguments")
+    outRec["CAL_HMI"]  = (config["cal_hmi"], "HMI calibration function and arguments")
 
     #        drms_copykey(outRec, inRec, "CALVER64")
 
@@ -1610,7 +1633,10 @@ def get_arg_parameters(global_config):
         "nEquivPtsReq": global_config.nEquivPtsReq, # 20, 
         "noiseS":       global_config.noiseS,       # 3.0, 
         "maxNoiseAdj":  global_config.maxNoiseAdj,  # 3.0,
-        "minOutPts":    global_config.minOutPts    # 4.0,
+        "minOutPts":    global_config.minOutPts,   # 4.0,
+
+        # calibration function and args per instrument
+        "calibration":  global_config.calibration,
         
         #"halfWindow":15, # now dynamically calculated. obsolete
         #"force": 0,   # unused / obsolete

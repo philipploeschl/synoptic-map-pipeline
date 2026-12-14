@@ -57,6 +57,11 @@ def create_session_structure(config, session_folder):
     os.makedirs(synop_folder,  exist_ok=True)
 
 # create fits table with each data source used for synoptic map 
+def get_calfac(rec):
+    # calibration factor applied to the frame (see src/calibration/), NaN if not recorded
+    return rec.get("cal", {}).get("factor", np.nan)
+
+
 def create_src_fits_table(imrec):
     lines = []
 
@@ -74,11 +79,11 @@ def create_src_fits_table(imrec):
                 min_lon = round(sub_group[-1]["crln_obs"],2)   
 
                 # append variables in dictionary (no need to separate files of HMI)
-                lines.append({"src": 'HMI',"crln_start": max_lon,"crln_obs": round(sub_group[mid_idx]["crln_obs"],2),"crln_end": min_lon,"t_rec": sub_group[mid_idx]["tobs"], "filename": sub_group[mid_idx]["filename"]})
+                lines.append({"src": 'HMI',"crln_start": max_lon,"crln_obs": round(sub_group[mid_idx]["crln_obs"],2),"crln_end": min_lon,"t_rec": sub_group[mid_idx]["tobs"], "filename": sub_group[mid_idx]["filename"], "calfac": get_calfac(sub_group[mid_idx])})
         else:
             # append phi lines with src and crln_obs (crln_start and crln_end computed afterwards)                                    
             for e in group_list:
-                lines.append({"src": 'PHI',"crln_start": np.nan,"crln_obs": round(e["crln_obs"],2),"crln_end": np.nan,"t_rec": e["tobs"], "filename": e["filename"]})
+                lines.append({"src": 'PHI',"crln_start": np.nan,"crln_obs": round(e["crln_obs"],2),"crln_end": np.nan,"t_rec": e["tobs"], "filename": e["filename"], "calfac": get_calfac(e)})
     
     def mean_longitude(a, b):
         diff = abs(a - b)
@@ -107,6 +112,7 @@ def create_src_fits_table(imrec):
     crlnend_col = np.array([i['crln_end'] for i in lines])
     trec_col = np.array([i['t_rec'] for i in lines])
     filename_col = np.array([i['filename'] for i in lines])
+    calfac_col = np.array([i['calfac'] for i in lines], dtype=float)
     
     col1 = fits.Column(name='SRC', format='3A', array=src_col)
     col2 = fits.Column(name='CRLN_START', format='E', array=crlnstart_col)
@@ -114,8 +120,9 @@ def create_src_fits_table(imrec):
     col4 = fits.Column(name='CRLN_END', format='E', array=crlnend_col)
     col5 = fits.Column(name='T_REC', format='47A', array=trec_col)
     col6 = fits.Column(name='FILENAME', format='100A', array=filename_col)
+    col7 = fits.Column(name='CALFAC', format='E', array=calfac_col) # calibration factor applied to the frame
 
-    table_hdu = fits.BinTableHDU.from_columns([col1, col2, col3, col4, col5, col6])
+    table_hdu = fits.BinTableHDU.from_columns([col1, col2, col3, col4, col5, col6, col7])
 
     return table_hdu
 
