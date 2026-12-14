@@ -192,7 +192,7 @@ def gaussian_fit(a, show=True):
         p = [np.nan, np.nan, np.nan]
 
     if show:
-        lbl = '{:.2e} $\pm$ {:.2e}'.format(p[1],p[2])
+        lbl = '{:.2e} \u00B1 {:.2e}'.format(p[1],p[2])
         plt.plot(xx,gauss(xx,*p),'r--', label=lbl)
         plt.legend(fontsize=9)
     
